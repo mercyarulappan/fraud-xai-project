@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Explainable Fraud Detection</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2333;--mut:#667;--line:#e3e6ef;--red:#c0392b;--grn:#2e8b57;--amb:#d68910;--acc:#34578f}
+@media(prefers-color-scheme:dark){:root{--bg:#10131a;--card:#1a1f2b;--ink:#e8ebf2;--mut:#9aa3b5;--line:#2b3244;--acc:#7da2e6}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:20px 28px;border-bottom:1px solid var(--line);background:var(--card)}h1{margin:0;font-size:20px}header p{margin:2px 0 0;color:var(--mut);font-size:13px}
+main{max-width:1100px;margin:0 auto;padding:20px;display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:820px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}.card h2{margin:0 0 12px;font-size:16px}
+label{display:block;font-size:12px;color:var(--mut);margin-top:10px}input,select{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}button,.btn{margin-top:14px;padding:9px 14px;border:0;border-radius:8px;background:var(--acc);color:#fff;font:inherit;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.sec{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.verdict{font-size:26px;font-weight:700}.Fraudulent{color:var(--red)}.Suspicious{color:var(--amb)}.Legitimate{color:var(--grn)}
+.meter{height:10px;background:var(--line);border-radius:6px;margin:10px 0;position:relative;overflow:hidden}.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--grn),var(--amb),var(--red))}
+.bar{display:grid;grid-template-columns:150px 1fr 70px;gap:8px;align-items:center;margin:6px 0;font-size:13px}.bar b{height:14px;border-radius:4px;display:block}
+.pos{background:var(--red)}.neg{background:var(--grn)}.small{color:var(--mut);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}th,td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}
+.wide{grid-column:1/-1}
+</style></head><body>
+<header><h1>Hybrid Explainable AI &mdash; Financial Fraud Detection</h1>
+<p>Stacking ensemble (LR + RF + {{ meta.gb }}) &middot; {{ meta.smote }} &middot; every verdict comes with its reasons</p></header>
+<main>
+<section class="card"><h2>Transaction</h2>
+<form method="post">
+<div class="row"><div><label>Amount</label><input name="amount" type="number" step="0.01" value="{{ v.amount }}"></div>
+<div><label>Hour of day (0-23)</label><input name="hour" type="number" min="0" max="23" value="{{ v.hour|int }}"></div></div>
+<div class="row"><div><label>Merchant category</label><select name="merchant_category">{% for c in cats %}<option {{ 'selected' if v.merchant_category==c }}>{{ c }}</option>{% endfor %}</select></div>
+<div><label>Channel</label><select name="channel">{% for c in chans %}<option {{ 'selected' if v.channel==c }}>{{ c }}</option>{% endfor %}</select></div></div>
+<div class="row"><div><label>Distance from home (km)</label><input name="distance_from_home_km" type="number" step="0.1" value="{{ v.distance_from_home_km }}"></div>
+<div><label>Transactions in last 24h</label><input name="txn_count_24h" type="number" value="{{ v.txn_count_24h|int }}"></div></div>
+<div class="row"><div><label>Avg spend, last 30 days</label><input name="avg_spend_30d" type="number" step="0.01" value="{{ v.avg_spend_30d }}"></div>
+<div><label>Account age (days)</label><input name="account_age_days" type="number" value="{{ v.account_age_days|int }}"></div></div>
+<div class="row"><div><label>Foreign transaction</label><select name="is_foreign"><option value="0" {{ 'selected' if v.is_foreign|int==0 }}>No</option><option value="1" {{ 'selected' if v.is_foreign|int==1 }}>Yes</option></select></div>
+<div><label>New / changed device</label><select name="device_change"><option value="0" {{ 'selected' if v.device_change|int==0 }}>No</option><option value="1" {{ 'selected' if v.device_change|int==1 }}>Yes</option></select></div></div>
+<label>Explanation method</label><select name="method">{% for m in methods %}<option {{ 'selected' if m==method }}>{{ m }}</option>{% endfor %}</select>
+<button type="submit">Analyse transaction</button>
+<a class="btn sec" href="/?sample=fraud">Load a real fraud case</a> <a class="btn sec" href="/?sample=legit">Load a legit case</a>
+</form></section>
+
+<section class="card"><h2>Decision</h2>
+{% if result %}
+<div class="verdict {{ result.verdict }}">{{ result.verdict }}</div>
+<div>Risk score <b>{{ '%.1f'|format(result.probability*100) }}%</b></div>
+<div class="meter"><i style="width:{{ [result.probability*100,100]|min }}%"></i></div>
+<div class="small">Suspicious &ge; {{ '%.0f'|format(result.suspicious_low*100) }}% &middot; Fraudulent &ge; {{ '%.0f'|format(result.threshold*100) }}% &middot; scored + explained in {{ result.total_ms }} ms</div>
+<h2 style="margin-top:18px">Why? <span class="small">({{ result.explanation.method }}, {{ result.explanation.ms }} ms)</span></h2>
+{% for i in result.explanation['items'] %}
+<div class="bar"><span title="value {{ '%.2f'|format(i.value) }}">{{ i.feature }}<br><span class="small">= {{ '%.2f'|format(i.value) }}</span></span>
+<span><b class="{{ 'pos' if i.contribution>0 else 'neg' }}" style="width:{{ i.width }}%"></b></span>
+<span style="text-align:right">{{ '%+.3f'|format(i.contribution) }}</span></div>
+{% endfor %}
+<div class="small">Red pushes the score towards fraud; green pushes it towards legitimate.</div>
+{% else %}<p class="small">Enter a transaction, or load a real example from the held-out test set, then press <b>Analyse</b>.</p>{% endif %}
+</section>
+
+{% if results %}<section class="card wide"><h2>Model performance (held-out test set)</h2>
+<table><tr><th>Model</th><th>Thr</th><th>Precision</th><th>Recall</th><th>F1</th><th>ROC-AUC</th><th>PR-AUC</th><th>Missed fraud (FN)</th><th>False alarms (FP)</th></tr>
+{% for r in results %}<tr><td>{{ r.model }}</td><td>{{ r.threshold }}</td><td>{{ r.precision }}</td><td>{{ r.recall }}</td><td>{{ r.f1 }}</td><td>{{ r.roc_auc }}</td><td>{{ r.pr_auc }}</td><td>{{ r.fn }}</td><td>{{ r.fp }}</td></tr>{% endfor %}
+</table></section>{% endif %}
+</main></body></html>

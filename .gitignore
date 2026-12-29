@@ -1,0 +1,25 @@
+# Virtual environments
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# IDE and editor files
+.vscode/
+.idea/
+
+# Generated model and runtime files
+artifacts/
+reports/
+data/transactions.csv
+
+# Operating-system files
+.DS_Store
+Thumbs.db
+
+# Environment and local secrets
+.env
+*.env
